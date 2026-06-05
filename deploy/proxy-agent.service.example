@@ -1,0 +1,16 @@
+[Unit]
+Description=proxy-agent reverse proxy logger
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/proxy-agent run \
+  --listen 127.0.0.1:7070 \
+  --upstream http://127.0.0.1:8080 \
+  --log-file /var/log/proxy.log \
+  --trust-forwarded
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

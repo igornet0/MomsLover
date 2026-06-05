@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+# Статическая musl-сборка — без зависимости от glibc на сервере.
+# Контекст: корень репозитория.
+
+FROM rust:1-bookworm AS builder
+
+ARG TARGETARCH
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends musl-tools \
+    && case "$TARGETARCH" in \
+         amd64) rustup target add x86_64-unknown-linux-musl ;; \
+         arm64) rustup target add aarch64-unknown-linux-musl ;; \
+         *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
+       esac \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-musl-gcc
+ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=x86_64-linux-musl-gcc
+ENV RUSTFLAGS="-C target-feature=+crt-static"
+
+WORKDIR /build
+
+RUN case "$TARGETARCH" in \
+      amd64) echo x86_64-unknown-linux-musl > /rust-target ;; \
+      arm64) echo aarch64-unknown-linux-musl > /rust-target ;; \
+    esac
+
+COPY backend/Cargo.toml backend/Cargo.lock ./
+
+RUN mkdir -p src \
+    && echo 'fn main() {}' > src/main.rs \
+    && cargo build --release --target "$(cat /rust-target)" \
+    && rm -rf src
+
+COPY backend/src ./src/
+
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/target \
+    cargo build --release --target "$(cat /rust-target)" \
+    && cp "target/$(cat /rust-target)/release/proxy-agent" /proxy-agent \
+    && file /proxy-agent
+
+FROM scratch AS export
+COPY --from=builder /proxy-agent /proxy-agent

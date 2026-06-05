@@ -1,0 +1,17 @@
+# Скопируйте в run.conf и отредактируйте при необходимости:
+#   cp run.conf.example run.conf
+#
+# Пустые значения не задавайте (PID_FILE="") — строки ниже закомментированы.
+
+# После sudo ./install.sh:
+PROXY_AGENT_BIN="/usr/local/bin/proxy-agent"
+# До install: закомментируйте строку выше — будет использован ./proxy-agent
+
+LISTEN="127.0.0.1:7070"
+UPSTREAM="http://127.0.0.1:8080"
+
+# Лог в каталоге деплоя (без root). Для /var/log — раскомментируйте:
+LOG_FILE="./proxy-agent.log"
+# LOG_FILE="/var/log/proxy.log"
+
+# PID рядом с run.sh (по умолчанию ./proxy-agent.pid)

@@ -1,0 +1,90 @@
+# Сборка proxy-agent для Linux (amd64 / arm64) через Docker.
+#
+# Требования: Docker с BuildKit (DOCKER_BUILDKIT=1).
+#
+# Примеры (из корня репозитория MomsLover/):
+#   make -f Makefile.build linux-amd64
+#   make linux-arm64          # если есть Makefile в корне
+#
+# Из каталога backend/:
+#   make linux-arm64
+
+.DEFAULT_GOAL := help
+
+ROOT_DIR    := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+BACKEND_DIR := $(ROOT_DIR)/backend
+DIST_DIR    := $(ROOT_DIR)/dist
+DOCKERFILE  := $(ROOT_DIR)/docker/Dockerfile.build
+BINARY      := proxy-agent
+
+export DOCKER_BUILDKIT := 1
+
+ARCHIVE     := tar.gz
+
+.PHONY: help all clean linux-amd64 linux-arm64 amd64 arm64 \
+	_docker-linux-amd64 _docker-linux-arm64 _bundle-deploy _archive
+
+help:
+	@echo "Сборка proxy-agent для Linux через Docker"
+	@echo ""
+	@echo "Цели:"
+	@echo "  linux-amd64, amd64   — Linux x86_64 (серверы Intel/AMD)"
+	@echo "  linux-arm64, arm64   — Linux aarch64 (ARM серверы, Raspberry Pi 64-bit)"
+	@echo "  all                  — обе архитектуры"
+	@echo "  clean                — удалить $(DIST_DIR)/"
+	@echo ""
+	@echo "Артефакты: $(DIST_DIR)/linux-<arch>/ и $(DIST_DIR)/linux-<arch>.$(ARCHIVE)"
+	@echo ""
+	@echo "Запуск из корня репозитория (MomsLover/):"
+	@echo "  make linux-amd64"
+	@echo "  make -f Makefile.build linux-arm64"
+	@echo ""
+	@echo "Из backend/: make linux-arm64"
+
+all: linux-amd64 linux-arm64
+
+amd64: linux-amd64
+arm64: linux-arm64
+
+linux-amd64: _docker-linux-amd64
+	@chmod +x "$(DIST_DIR)/linux-amd64/$(BINARY)"
+	@$(MAKE) -f "$(abspath $(lastword $(MAKEFILE_LIST)))" _bundle-deploy ARCH=linux-amd64
+	@$(MAKE) -f "$(abspath $(lastword $(MAKEFILE_LIST)))" _archive ARCH=linux-amd64
+	@echo "OK: $(DIST_DIR)/linux-amd64.$(ARCHIVE)"
+
+linux-arm64: _docker-linux-arm64
+	@chmod +x "$(DIST_DIR)/linux-arm64/$(BINARY)"
+	@$(MAKE) -f "$(abspath $(lastword $(MAKEFILE_LIST)))" _bundle-deploy ARCH=linux-arm64
+	@$(MAKE) -f "$(abspath $(lastword $(MAKEFILE_LIST)))" _archive ARCH=linux-arm64
+	@echo "OK: $(DIST_DIR)/linux-arm64.$(ARCHIVE)"
+
+.PHONY: _bundle-deploy
+_bundle-deploy:
+	@cp -R "$(ROOT_DIR)/deploy/." "$(DIST_DIR)/$(ARCH)/"
+	@chmod +x "$(DIST_DIR)/$(ARCH)/run.sh" "$(DIST_DIR)/$(ARCH)/install.sh"
+	@cp "$(DIST_DIR)/$(ARCH)/run.conf.example" "$(DIST_DIR)/$(ARCH)/run.conf"
+
+_archive:
+	@tar -czf "$(DIST_DIR)/$(ARCH).$(ARCHIVE)" -C "$(DIST_DIR)" "$(ARCH)"
+	@echo "archive: $(DIST_DIR)/$(ARCH).$(ARCHIVE)"
+
+_docker-linux-amd64:
+	@mkdir -p "$(DIST_DIR)/linux-amd64"
+	docker build \
+		--platform linux/amd64 \
+		-f "$(DOCKERFILE)" \
+		--target export \
+		--output "type=local,dest=$(DIST_DIR)/linux-amd64" \
+		"$(ROOT_DIR)"
+
+_docker-linux-arm64:
+	@mkdir -p "$(DIST_DIR)/linux-arm64"
+	docker build \
+		--platform linux/arm64 \
+		-f "$(DOCKERFILE)" \
+		--target export \
+		--output "type=local,dest=$(DIST_DIR)/linux-arm64" \
+		"$(ROOT_DIR)"
+
+clean:
+	rm -rf "$(DIST_DIR)"
